@@ -1,0 +1,69 @@
+# Deploying Meridian
+
+Meridian is a standard Next.js 16 + PostgreSQL app: it runs anywhere Next runs (Vercel, a container, a VPS) with a Postgres 15+ database.
+
+## 1. Database
+
+Any managed PostgreSQL works — Neon, Supabase (database only), RDS, Cloud SQL, or your own. Then, from a machine that can reach it:
+
+```bash
+DATABASE_URL="postgres://…" npx prisma migrate deploy   # apply migrations
+DATABASE_URL="postgres://…" npm run db:fts              # search indexes (idempotent)
+DATABASE_URL="postgres://…" npm run db:seed             # optional sample content
+```
+
+`db:fts` applies `prisma/sql/fts.sql` (the full-text GIN index and `pg_trgm` trigram indexes) through Prisma, so no `psql` binary is required. Re-run it any time that file changes.
+
+If you haven't created migrations yet (fresh clone), run `npx prisma migrate dev --name init` locally once against a dev database and commit the generated `prisma/migrations/`.
+
+## 2. Environment variables
+
+From `.env.example`:
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Use the pooled connection string on serverless (Neon/Supabase poolers, or PgBouncer). |
+| `SITE_URL` | yes | Canonical public origin, e.g. `https://news.example.com`. Used for metadata, sitemap, JSON-LD. |
+| `AUTH_SECRET` | yes in prod | `npx auth secret` or `openssl rand -base64 32`. |
+| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | optional | Enables Google sign-in. Callback: `{SITE_URL}/api/auth/callback/google`. |
+| `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | optional | Enables GitHub sign-in. Callback: `{SITE_URL}/api/auth/callback/github`. |
+| `AI_PROVIDER` | optional | `anthropic` (default) \| `openai` \| `gemini`; pair with its `*_API_KEY`. Only used by the ingestion pipeline. |
+| `AI_MODEL` / `AI_IMAGE_MODEL` | optional | Override per-provider defaults. |
+| `STORAGE_DRIVER` | optional | `local` (default; writes `public/generated`) or `s3`. Use `s3` on serverless — local disk is ephemeral there. |
+| `S3_*` | with `s3` | Works with AWS S3, Cloudflare R2, MinIO. Objects are written without ACLs; grant public reads via bucket policy/CDN and set `S3_PUBLIC_BASE_URL`. |
+
+Reading requires none of the optional groups — the site is fully functional with just the first three.
+
+## 3. Vercel
+
+1. Import the repo; framework preset "Next.js" is correct as-is (`next build` runs `prisma generate` via the `postinstall` script — if your setup lacks one, set the build command to `prisma generate && next build`).
+2. Add the environment variables above.
+3. Run the database steps from §1 against the production database (locally or in CI — Vercel builds shouldn't run migrations).
+4. Set `STORAGE_DRIVER=s3` if you use AI thumbnail generation.
+
+Builds do not need database access: no story paths are prerendered at build (`generateStaticParams` returns `[]`; stories render on first request and cache for 5 minutes), and the sitemap falls back to core pages if the database is unreachable at build time.
+
+## 4. Self-hosting
+
+```bash
+npm ci
+npx prisma generate
+npm run build
+npm start        # serves on :3000; put a reverse proxy with TLS in front
+```
+
+`trustHost` is enabled in the Auth.js config, so running behind a proxy works as long as the proxy forwards `Host`/`X-Forwarded-*` headers.
+
+## 5. Production hardening checklist
+
+- **Tighten image hosts.** `next.config.ts` allows all remote image hosts for development. Replace the wildcard `remotePatterns` with the outlet domains you actually ingest from (plus your S3 public host).
+- **Backups**: enable point-in-time recovery on the database; it is the only stateful component (plus the S3 bucket if used).
+- **Content entry**: ingestion functions (`src/services/ingestion.ts`) are invoked from scripts/jobs you control; they are not exposed over HTTP.
+- **Analytics**: `AnalyticsEvent` grows unbounded by design simplicity; add a monthly cron to aggregate + prune if volume warrants.
+
+## 6. Verifying a deployment
+
+- `/` renders the trending feed; filters produce shareable URLs.
+- A story page shows the AI-summary provenance line, sources open in new tabs, and `view-source` contains the `NewsArticle` JSON-LD.
+- `/sitemap.xml` lists stories; `/robots.txt` points at it.
+- Sign-in appears only if OAuth vars are set; reading works signed out either way.

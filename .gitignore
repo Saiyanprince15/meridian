@@ -1,0 +1,20 @@
+# dependencies
+/node_modules
+
+# Next.js build output
+/.next
+/out
+
+# environment secrets — never commit
+.env
+.env.local
+.env.*.local
+
+# AI-generated thumbnails (local storage driver writes here)
+/public/generated/*
+!/public/generated/.gitkeep
+
+# misc
+.DS_Store
+*.tsbuildinfo
+npm-debug.log*

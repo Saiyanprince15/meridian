@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Meridian theme architecture (see ARCHITECTURE.md §5)
+
+   Components never reference raw colors — only semantic tokens (background,
+   surface, ink, ink-muted, rule, accent). Each theme is a token swap keyed
+   off `data-theme` on <html>, so Light, Dark, and Newspaper share one
+   component tree. Newspaper additionally switches the body face to serif
+   and lays a faint paper texture under the page.
+--------------------------------------------------------------------------- */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant newspaper (&:where([data-theme="newspaper"], [data-theme="newspaper"] *));
+
+:root {
+  /* Light — crisp, cool paper. Calm and modern, never beige. */
+  --background: #f6f7f5;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --ink: #1b2422;
+  --ink-muted: #5b6663;
+  --rule: #e2e6e2;
+  --accent: #175e54; /* deep viridian — restrained, editorial */
+  --accent-ink: #ffffff;
+
+  /* Reading controls (wired to the font-size adjuster in Phase 5) */
+  --reading-scale: 1;
+
+  /* Typography: curated system stacks — zero font downloads, instant text
+     paint (fonts are the largest render-blocking asset a news site can cut).
+     Swap in hosted faces later by changing these two stacks only. */
+  --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-serif-stack: Charter, "Bitstream Charter", "Source Serif 4", Cambria,
+    Georgia, "Times New Roman", serif;
+
+  /* Body face per theme; Newspaper flips this to serif */
+  --font-body: var(--font-ui);
+  --paper-texture: none;
+}
+
+[data-theme="dark"] {
+  /* Dark — comfortable nighttime reading, low glare, no pure black */
+  --background: #111514;
+  --surface: #181d1b;
+  --surface-raised: #1e2422;
+  --ink: #e7ebe8;
+  --ink-muted: #97a29d;
+  --rule: #262d2a;
+  --accent: #6fbfaf;
+  --accent-ink: #0e1513;
+}
+
+[data-theme="newspaper"] {
+  /* Newspaper — soft grey stock, classic serif, oxblood accents */
+  --background: #eceae4;
+  --surface: #f2f0e9;
+  --surface-raised: #f6f4ee;
+  --ink: #211f1a;
+  --ink-muted: #5a5548;
+  --rule: #c9c4b6;
+  --accent: #7a2e2b;
+  --accent-ink: #f6f4ee;
+
+  --font-body: var(--font-serif-stack);
+  /* Faint grain, kept below the threshold of hurting readability */
+  --paper-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.12 0 0 0 0 0.10 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Map semantic tokens into Tailwind utilities (bg-background, text-ink, …) */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-rule: var(--rule);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+
+  --font-sans: var(--font-ui);
+  --font-serif: var(--font-serif-stack);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--background);
+  background-image: var(--paper-texture);
+  color: var(--ink);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Reading typography scale — story bodies use this class so the Phase 5
+   font-size control only has to change --reading-scale. */
+.reading {
+  font-size: calc(1.0625rem * var(--reading-scale));
+  line-height: 1.7;
+}
+
+/* Accessibility floor */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

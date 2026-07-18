@@ -1,0 +1,486 @@
+// ---------------------------------------------------------------------------
+// Meridian — database schema (Phase 1)
+//
+// PostgreSQL + Prisma. The design walkthrough lives in ARCHITECTURE.md §4.
+//
+// Naming note: the spec's "Articles" are modeled as `Story` — the platform's
+// own aggregated unit — to keep them clearly distinct from `Source`, which is
+// an external original article we cite and link to. Meridian never stores or
+// republishes source article text; facts, timelines, and perspectives are
+// short original statements that point back to their sources.
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum LocationType {
+  GLOBAL
+  COUNTRY
+  REGION
+  LOCAL
+}
+
+enum StoryStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ThumbnailKind {
+  SOURCE // image supplied by an original source article
+  GENERATED // AI fallback — always labeled as generated in the UI
+}
+
+enum PerspectiveKind {
+  GOVERNMENT
+  OFFICIAL_STATEMENT
+  INDUSTRY
+  EXPERT
+  INTERNATIONAL
+  NEWS_ORGANIZATION
+  OTHER
+}
+
+enum SummaryStatus {
+  PENDING
+  READY
+  FAILED
+}
+
+enum Theme {
+  SYSTEM
+  LIGHT
+  DARK
+  NEWSPAPER
+}
+
+enum AnalyticsEventType {
+  PAGE_VIEW
+  STORY_VIEW
+  SEARCH
+  FILTER_CHANGE
+}
+
+enum IssueReason {
+  FACTUAL_ERROR
+  OUTDATED
+  MISSING_SOURCE
+  BROKEN_LINK
+  MISLEADING_FRAMING
+  OTHER
+}
+
+enum IssueStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+// ---------------------------------------------------------------------------
+// Identity (Auth.js-compatible). Reading never requires any of this —
+// accounts exist only to unlock bookmarks, read-later, history, and synced
+// preferences.
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts       Account[]
+  sessions       Session[]
+  preference     UserPreference?
+  bookmarks      Bookmark[]
+  readLater      ReadLaterItem[]
+  readingHistory ReadingHistoryEntry[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @id
+  userId       String
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+model UserPreference {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  theme             Theme    @default(SYSTEM)
+  fontScale         Int      @default(100) // percent of base reading size
+  defaultLocationId String?
+  defaultCategoryId String?
+  updatedAt         DateTime @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultLocation Location? @relation(fields: [defaultLocationId], references: [id], onDelete: SetNull)
+  defaultCategory Category? @relation(fields: [defaultCategoryId], references: [id], onDelete: SetNull)
+}
+
+// ---------------------------------------------------------------------------
+// Taxonomy — categories and a hierarchical location tree.
+// "Trending / Breaking" is deliberately NOT a category: it is a computed feed
+// (recency + views + the isBreaking flag on Story). See ARCHITECTURE.md §4.1.
+// ---------------------------------------------------------------------------
+
+model Category {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  description String?
+  sortOrder   Int     @default(0)
+
+  stories     Story[]
+  preferredBy UserPreference[]
+}
+
+model Location {
+  id          String       @id @default(cuid())
+  type        LocationType
+  name        String
+  slug        String       @unique
+  countryCode String? // ISO 3166-1 alpha-2 where applicable
+  parentId    String?
+
+  parent      Location?        @relation("LocationTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Location[]       @relation("LocationTree")
+  stories     Story[]
+  preferredBy UserPreference[]
+
+  @@index([type])
+  @@index([parentId])
+}
+
+// ---------------------------------------------------------------------------
+// Sources — the original reporting we cite. An Outlet is a publication;
+// a Source is one specific external article (a URL we link out to).
+// ---------------------------------------------------------------------------
+
+model Outlet {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  homepageUrl String?
+  logoUrl     String?
+
+  sources Source[]
+}
+
+model Source {
+  id          String    @id @default(cuid())
+  url         String    @unique
+  title       String
+  author      String?
+  outletId    String?
+  publishedAt DateTime?
+  retrievedAt DateTime  @default(now())
+  imageUrl    String? // candidate thumbnail supplied by the source
+
+  outlet         Outlet?         @relation(fields: [outletId], references: [id], onDelete: SetNull)
+  stories        StorySource[]
+  perspectives   Perspective[]
+  timelineEvents TimelineEvent[]
+  keyFacts       KeyFact[]
+
+  @@index([outletId])
+}
+
+// ---------------------------------------------------------------------------
+// Stories — Meridian's aggregated unit. A story has no freeform body:
+// it is composed of structured, source-attributed parts (facts, timeline,
+// updates, perspectives) plus short original context written for clarity.
+// ---------------------------------------------------------------------------
+
+model Story {
+  id           String      @id @default(cuid())
+  slug         String      @unique
+  headline     String // factual, never sensational
+  standfirst   String? // one-to-two sentence card summary; falls back to AI summary excerpt
+  background   String? // neutral context paragraph (original writing only)
+  whyItMatters String? // shown in the card hover reveal
+  status       StoryStatus @default(DRAFT)
+  isBreaking   Boolean     @default(false)
+
+  categoryId    String
+  locationId    String?
+  eventLocation String? // human-readable "where it happened"
+  occurredAt    DateTime? // when it happened
+  publishedAt   DateTime?
+  lastUpdatedAt DateTime? // editorial update shown to readers (≠ row updatedAt)
+
+  thumbnailUrl      String?
+  thumbnailKind     ThumbnailKind @default(SOURCE)
+  activeSummaryId   String?       @unique
+  activeThumbnailId String?       @unique
+
+  viewCount Int      @default(0) // coarse counter for trending; detail lives in AnalyticsEvent
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  category        Category            @relation(fields: [categoryId], references: [id])
+  location        Location?           @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  activeSummary   GeneratedSummary?   @relation("ActiveSummary", fields: [activeSummaryId], references: [id], onDelete: SetNull)
+  activeThumbnail GeneratedThumbnail? @relation("ActiveThumbnail", fields: [activeThumbnailId], references: [id], onDelete: SetNull)
+
+  sources        StorySource[]
+  perspectives   Perspective[]
+  timeline       TimelineEvent[]
+  keyFacts       KeyFact[]
+  updates        StoryUpdate[]
+  summaries      GeneratedSummary[]    @relation("SummaryHistory")
+  thumbnails     GeneratedThumbnail[]  @relation("ThumbnailHistory")
+  relatedTo      StoryRelation[]       @relation("RelatedFrom")
+  relatedFrom    StoryRelation[]       @relation("RelatedTo")
+  bookmarks      Bookmark[]
+  readLater      ReadLaterItem[]
+  readingHistory ReadingHistoryEntry[]
+  issueReports   IssueReport[]
+
+  @@index([status, publishedAt(sort: Desc)])
+  @@index([categoryId, status, publishedAt(sort: Desc)])
+  @@index([locationId, status, publishedAt(sort: Desc)])
+  @@index([isBreaking, publishedAt(sort: Desc)])
+}
+
+model StorySource {
+  storyId   String
+  sourceId  String
+  isPrimary Boolean  @default(false) // primary source supplies the original thumbnail
+  addedAt   DateTime @default(now())
+
+  story  Story  @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  source Source @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, sourceId])
+  @@index([sourceId])
+}
+
+model StoryRelation {
+  storyId        String
+  relatedStoryId String
+  createdAt      DateTime @default(now())
+
+  story        Story @relation("RelatedFrom", fields: [storyId], references: [id], onDelete: Cascade)
+  relatedStory Story @relation("RelatedTo", fields: [relatedStoryId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, relatedStoryId])
+}
+
+model TimelineEvent {
+  id         String   @id @default(cuid())
+  storyId    String
+  occurredAt DateTime
+  title      String
+  detail     String?
+  sourceId   String?
+  position   Int      @default(0)
+
+  story  Story   @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  source Source? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  @@index([storyId, occurredAt])
+}
+
+model KeyFact {
+  id       String  @id @default(cuid())
+  storyId  String
+  content  String // short attributed statement — never copied source prose
+  sourceId String?
+  position Int     @default(0)
+
+  story  Story   @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  source Source? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  @@index([storyId, position])
+}
+
+model StoryUpdate {
+  id       String   @id @default(cuid())
+  storyId  String
+  content  String
+  postedAt DateTime @default(now())
+
+  story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@index([storyId, postedAt(sort: Desc)])
+}
+
+model Perspective {
+  id       String          @id @default(cuid())
+  storyId  String
+  kind     PerspectiveKind
+  holder   String // who holds this view, e.g. "Ministry of Transport"
+  summary  String // neutral restatement of the position
+  sourceId String?
+  position Int             @default(0)
+
+  story  Story   @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  source Source? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  @@index([storyId, position])
+}
+
+// ---------------------------------------------------------------------------
+// AI artifacts — versioned, auditable, and swappable per provider.
+// A story points at its active summary/thumbnail; history is retained so
+// every AI output can be traced to the provider, model, prompt version,
+// and a hash of the exact source material it was grounded in.
+// ---------------------------------------------------------------------------
+
+model GeneratedSummary {
+  id            String        @id @default(cuid())
+  storyId       String
+  content       String
+  provider      String // "anthropic" | "openai" | "gemini" | ...
+  model         String
+  promptVersion String?
+  inputHash     String? // hash of the source material the summary was grounded in
+  status        SummaryStatus @default(READY)
+  createdAt     DateTime      @default(now())
+
+  story     Story  @relation("SummaryHistory", fields: [storyId], references: [id], onDelete: Cascade)
+  activeFor Story? @relation("ActiveSummary")
+
+  @@index([storyId, createdAt(sort: Desc)])
+}
+
+model GeneratedThumbnail {
+  id          String   @id @default(cuid())
+  storyId     String
+  url         String
+  storagePath String?
+  provider    String
+  model       String
+  prompt      String?
+  width       Int?
+  height      Int?
+  createdAt   DateTime @default(now())
+
+  story     Story  @relation("ThumbnailHistory", fields: [storyId], references: [id], onDelete: Cascade)
+  activeFor Story? @relation("ActiveThumbnail")
+
+  @@index([storyId])
+}
+
+// ---------------------------------------------------------------------------
+// Reader library — the convenience features an account unlocks.
+// ---------------------------------------------------------------------------
+
+model Bookmark {
+  userId    String
+  storyId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, storyId])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model ReadLaterItem {
+  userId    String
+  storyId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, storyId])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model ReadingHistoryEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  storyId     String
+  firstReadAt DateTime @default(now())
+  lastReadAt  DateTime @default(now())
+  readCount   Int      @default(1)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, storyId])
+  @@index([userId, lastReadAt(sort: Desc)])
+}
+
+// ---------------------------------------------------------------------------
+// Trust & measurement.
+// AnalyticsEvent is deliberately relation-free and PII-free: slugs instead of
+// foreign keys, no user id, no IP, no fingerprint. See ARCHITECTURE.md §7.
+// ---------------------------------------------------------------------------
+
+model IssueReport {
+  id           String      @id @default(cuid())
+  storyId      String
+  reason       IssueReason
+  details      String?
+  contactEmail String? // optional, used only to follow up on this report
+  status       IssueStatus @default(OPEN)
+  createdAt    DateTime    @default(now())
+  resolvedAt   DateTime?
+
+  story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}
+
+model AnalyticsEvent {
+  id           String             @id @default(cuid())
+  type         AnalyticsEventType
+  path         String?
+  storySlug    String?
+  categorySlug String?
+  locationSlug String?
+  query        String? // normalized search term (lowercased, trimmed)
+  createdAt    DateTime           @default(now())
+
+  @@index([type, createdAt])
+  @@index([storySlug, createdAt])
+}
