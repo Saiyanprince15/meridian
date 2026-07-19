@@ -12,9 +12,11 @@ DATABASE_URL="postgres://…" npm run db:fts              # search indexes (idem
 DATABASE_URL="postgres://…" npm run db:seed             # optional sample content
 ```
 
-`db:fts` applies `prisma/sql/fts.sql` (the full-text GIN index and `pg_trgm` trigram indexes) through Prisma, so no `psql` binary is required. Re-run it any time that file changes.
+The repo ships committed migrations (`prisma/migrations/`): the initial schema plus the search indexes. `migrate deploy` applies both — `db:fts` is optional after that (it re-applies `prisma/sql/fts.sql` idempotently, useful only if that file changes later).
 
-If you haven't created migrations yet (fresh clone), run `npx prisma migrate dev --name init` locally once against a dev database and commit the generated `prisma/migrations/`.
+If the target database already has tables from an earlier `prisma db push` (no migration history), either start from a fresh database or baseline it with `npx prisma migrate resolve --applied 20260719000000_init` before deploying.
+
+**Managed-Postgres note:** Neon and Supabase require TLS — append `?sslmode=require` to `DATABASE_URL` if it isn't already there, and on serverless prefer their pooled connection string.
 
 ## 2. Environment variables
 
@@ -80,5 +82,6 @@ One-off/manual runs from anywhere with DB access: `DATABASE_URL=… npm run inge
 - `/` renders the trending feed; filters produce shareable URLs.
 - A story page shows the AI-summary provenance line, sources open in new tabs, and `view-source` contains the `NewsArticle` JSON-LD.
 - `/sitemap.xml` lists stories; `/robots.txt` points at it.
+- **`/api/health` returns 200** with `"status": "ok"` — if the site 500s, hit this first: it reports (without leaking values) whether env vars are set, the database is reachable, the schema is migrated, and how many stories are published, with a fix hint for each failing check.
 - Sign-in appears only if OAuth vars are set; reading works signed out either way.
 - `curl -H "Authorization: Bearer $CRON_SECRET" https://your-site/api/cron/ingest` returns per-feed results and populates the homepage.

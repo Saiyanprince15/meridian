@@ -9,7 +9,7 @@ import { ingestAllFeeds, syncFeedsFromConfig } from "@/services/feeds";
  * `Authorization: Bearer <secret>` automatically when the env var is set.
  * Without CRON_SECRET configured, the endpoint refuses to run in production.
  */
-export const maxDuration = 300;
+export const maxDuration = 60; // Hobby-plan ceiling; raise to 300 on Pro if feed count grows
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
