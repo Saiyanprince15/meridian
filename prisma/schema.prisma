@@ -484,3 +484,29 @@ model AnalyticsEvent {
   @@index([type, createdAt])
   @@index([storySlug, createdAt])
 }
+
+// ---------------------------------------------------------------------------
+// Automated ingestion (RSS/Atom)
+// ---------------------------------------------------------------------------
+
+/// A polled RSS/Atom feed. Declarative definitions live in src/config/feeds.ts
+/// and are upserted here by the ingest runner; the row also carries runtime
+/// state (last fetch time and status). Slug-based on purpose: it maps 1:1
+/// onto the ingestion service's StoryInput, keeping the fetcher decoupled.
+model FeedSource {
+  id            String    @id @default(cuid())
+  url           String    @unique
+  outletSlug    String
+  outletName    String
+  homepageUrl   String?
+  categorySlug  String
+  locationSlug  String?
+  enabled       Boolean   @default(true)
+  maxItems      Int       @default(8)
+  lastFetchedAt DateTime?
+  lastStatus    String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([enabled])
+}

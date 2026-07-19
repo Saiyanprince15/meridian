@@ -74,7 +74,7 @@ async function seedTaxonomy() {
 }
 
 async function seedSampleStories(globalLocationId: string) {
-  // Fictional outlets. Real outlets are added by the ingestion flow (Phase 2).
+  // Fictional outlets. Real outlets are created automatically by feed ingestion (`npm run ingest`).
   const wire = await prisma.outlet.upsert({
     where: { slug: "sample-wire" },
     update: {},

@@ -61,9 +61,24 @@ npm start        # serves on :3000; put a reverse proxy with TLS in front
 - **Content entry**: ingestion functions (`src/services/ingestion.ts`) are invoked from scripts/jobs you control; they are not exposed over HTTP.
 - **Analytics**: `AnalyticsEvent` grows unbounded by design simplicity; add a monthly cron to aggregate + prune if volume warrants.
 
-## 6. Verifying a deployment
+## 6. Scheduled ingestion
+
+`vercel.json` defines an hourly cron hitting `/api/cron/ingest`, which syncs `src/config/feeds.ts` and pulls every enabled feed. To enable it:
+
+1. Set `CRON_SECRET` (e.g. `openssl rand -hex 32`) in the project's environment variables — Vercel Cron automatically sends it as a `Bearer` token, and the endpoint refuses to run in production without it.
+2. Note plan limits: Vercel's Hobby plan runs crons at most once per day (it will downgrade the hourly schedule); Pro supports the hourly cadence. Any external scheduler (GitHub Actions, cron on a VPS) works too — just call the endpoint with `Authorization: Bearer $CRON_SECRET`.
+3. Run migrations first (§1) — ingestion needs the `FeedSource` table.
+
+One-off/manual runs from anywhere with DB access: `DATABASE_URL=… npm run ingest`.
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `CRON_SECRET` | for scheduled ingestion | Protects `/api/cron/ingest`. |
+
+## 7. Verifying a deployment
 
 - `/` renders the trending feed; filters produce shareable URLs.
 - A story page shows the AI-summary provenance line, sources open in new tabs, and `view-source` contains the `NewsArticle` JSON-LD.
 - `/sitemap.xml` lists stories; `/robots.txt` points at it.
 - Sign-in appears only if OAuth vars are set; reading works signed out either way.
+- `curl -H "Authorization: Bearer $CRON_SECRET" https://your-site/api/cron/ingest` returns per-feed results and populates the homepage.

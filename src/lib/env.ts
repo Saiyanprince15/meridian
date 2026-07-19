@@ -28,6 +28,9 @@ const schema = z.object({
   /** Model used for fallback thumbnail generation (image-capable providers). */
   AI_IMAGE_MODEL: z.string().optional(),
 
+  /** Shared secret for the scheduled ingestion endpoint (/api/cron/ingest). */
+  CRON_SECRET: z.string().optional(),
+
   // Generated-thumbnail storage.
   STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
   S3_ENDPOINT: z.string().optional(),

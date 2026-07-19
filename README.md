@@ -22,7 +22,7 @@ Optional environment: OAuth credentials (`AUTH_GOOGLE_*` / `AUTH_GITHUB_*`) enab
 
 ## Scripts
 
-`npm run dev` / `build` / `start` for the app; `typecheck`, `lint`, and `test` (Vitest) for hygiene; `db:migrate`, `db:fts`, `db:seed`, `db:studio`, `db:generate`, `db:push` for the database.
+`npm run dev` / `build` / `start` for the app; `typecheck`, `lint`, and `test` (Vitest) for hygiene; `db:migrate`, `db:fts`, `db:seed`, `db:studio`, `db:generate`, `db:push` for the database; `ingest` to pull configured RSS/Atom feeds.
 
 ## Project status
 
@@ -42,4 +42,14 @@ Phase 5  ✅  Themes incl. Newspaper mode, SEO, accessibility, legal pages, test
 
 ## Adding content
 
-V1 has no admin UI (the spec doesn't call for one). Stories enter through `src/services/ingestion.ts` — `createStory`, `regenerateSummary`, `ensureThumbnail`, `publishStory`, `postUpdate` — from scripts like `prisma/seed.ts`, which doubles as a worked example.
+Two paths, one pipeline — everything flows through `src/services/ingestion.ts` (`createStory` → optional AI summary → thumbnail → `publishStory`), so the trust invariants (cited sources, audited summaries, source-first thumbnails) hold regardless of how a story enters.
+
+**Automated (RSS/Atom):** feeds are declared in `src/config/feeds.ts` and run with
+
+```bash
+npm run ingest
+```
+
+The runner syncs feed definitions into the `FeedSource` table, fetches each enabled feed, skips already-ingested article URLs (dedupe rides on `Source.url` being unique, so re-running is always safe), and publishes new items with the feed's outlet, category, and a sanitized excerpt as the standfirst. If an AI key is configured, each story also gets a grounded summary; without one, stories publish with just the standfirst. In production, `/api/cron/ingest` (protected by `CRON_SECRET`) runs the same thing on a schedule — `vercel.json` ships an hourly Vercel Cron for it.
+
+**Manual/editorial:** call the ingestion service functions from scripts — `prisma/seed.ts` doubles as a worked example, including the structured parts (key facts, timeline, perspectives) that feeds can't produce automatically.
