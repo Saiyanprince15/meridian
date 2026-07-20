@@ -20,11 +20,11 @@ import { syncThemeAction } from "@/app/actions/preferences";
  */
 
 function getStoredTheme(): ThemeName {
-  return (localStorage.getItem(THEME_STORAGE_KEY) as ThemeName | null) ?? "system";
+  return (localStorage.getItem(THEME_STORAGE_KEY) as ThemeName | null) ?? "newspaper";
 }
 
 export function ThemeToggle() {
-  const stored = useSyncExternalStore(subscribeToPrefs, getStoredTheme, () => "system" as const);
+  const stored = useSyncExternalStore(subscribeToPrefs, getStoredTheme, () => "newspaper" as const);
   const current = stored === "system" ? resolveTheme("system") : stored;
 
   const index = THEME_SEQUENCE.indexOf(current);

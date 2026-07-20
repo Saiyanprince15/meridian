@@ -20,16 +20,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6f7f5",
+  themeColor: "#f4ecd8",
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  // data-theme defaults to "light"; the theme switcher (Phase 5) sets the
-  // saved theme before first paint via a tiny inline script.
+  // Newspaper is the house default; the inline ThemeScript applies any saved
+  // reader preference before first paint.
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning>
+    <html lang="en" data-theme="newspaper" suppressHydrationWarning>
       <head>
         <ThemeScript />
       </head>

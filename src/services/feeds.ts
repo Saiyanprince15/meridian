@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { parseFeed, type FeedItem } from "@/ingest/rss";
 import { truncateSummary } from "@/ingest/sanitize";
+import { fetchOgImage } from "@/ingest/ogImage";
 import {
   createStory,
   ensureThumbnail,
@@ -142,6 +143,11 @@ async function ingestItem(
   if (state.kind === "draft") {
     await publishStory(state.storyId);
     return "created";
+  }
+
+  // No image in the feed? The article's own og:image almost always has one.
+  if (!item.imageUrl && deadline - Date.now() > 8_000) {
+    item.imageUrl = await fetchOgImage(item.link, `MeridianBot/1.0 (+${env.SITE_URL})`);
   }
 
   const story = await createStory({

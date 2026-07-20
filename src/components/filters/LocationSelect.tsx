@@ -9,10 +9,10 @@ export interface LocationOption {
   type: "GLOBAL" | "COUNTRY" | "REGION" | "LOCAL";
 }
 
+// Regions and local areas are hidden for now — the tree supports them, but
+// V1 surfaces Global + countries only.
 const GROUPS: Array<{ type: LocationOption["type"]; label: string }> = [
   { type: "COUNTRY", label: "Countries" },
-  { type: "REGION", label: "Regions" },
-  { type: "LOCAL", label: "Local" },
 ];
 
 /**

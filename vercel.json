@@ -4,5 +4,8 @@
       "path": "/api/cron/ingest",
       "schedule": "0 0 * * *"
     }
+  ],
+  "regions": [
+    "bom1"
   ]
 }

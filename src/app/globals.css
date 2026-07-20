@@ -53,15 +53,17 @@
 }
 
 [data-theme="newspaper"] {
-  /* Newspaper — soft grey stock, classic serif, oxblood accents */
-  --background: #eceae4;
-  --surface: #f2f0e9;
-  --surface-raised: #f6f4ee;
-  --ink: #211f1a;
-  --ink-muted: #5a5548;
-  --rule: #c9c4b6;
+  /* Newspaper — warm cream newsprint, classic serif, oxblood accents.
+     A gentle yellow cast (aged paper) reads more comfortably than grey
+     under long sessions; ink is warm near-black to match. */
+  --background: #f4ecd8;
+  --surface: #f9f2e0;
+  --surface-raised: #fcf6e8;
+  --ink: #2b2418;
+  --ink-muted: #6d6350;
+  --rule: #ddd0ac;
   --accent: #7a2e2b;
-  --accent-ink: #f6f4ee;
+  --accent-ink: #fcf6e8;
 
   --font-body: var(--font-serif-stack);
   /* Faint grain, kept below the threshold of hurting readability */

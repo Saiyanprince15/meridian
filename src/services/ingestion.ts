@@ -1,7 +1,9 @@
 import type { PerspectiveKind, Story } from "@prisma/client";
 import { db } from "@/lib/db";
 import { slugify } from "@/lib/slug";
-import { getAiProvider, UnsupportedThumbnailError, type SourceMaterial } from "@/ai";
+import { getAiProvider, UnsupportedThumbnailError, type SourceMaterial, type ThumbnailResult } from "@/ai";
+import { openaiProvider } from "@/ai/providers/openai";
+import { env } from "@/lib/env";
 import { getStorageProvider } from "@/storage";
 
 /**
@@ -214,12 +216,20 @@ export async function ensureThumbnail(storyId: string): Promise<void> {
   }
 
   try {
-    const provider = getAiProvider();
-    const result = await provider.generateThumbnail({
-      storyId,
-      headline: story.headline,
-      categoryName: story.category.name,
-    });
+    const input = { storyId, headline: story.headline, categoryName: story.category.name };
+    let result: ThumbnailResult;
+    try {
+      result = await getAiProvider().generateThumbnail(input);
+    } catch (error) {
+      // Text-only providers (Anthropic/Gemini) can't draw. If an OpenAI key
+      // is configured, borrow its image model just for thumbnails; otherwise
+      // fall through to the local placeholder art.
+      if (error instanceof UnsupportedThumbnailError && env.OPENAI_API_KEY) {
+        result = await openaiProvider.generateThumbnail(input);
+      } else {
+        throw error;
+      }
+    }
     const extension = result.mimeType === "image/jpeg" ? "jpg" : "png";
     const stored = await getStorageProvider().put(
       `thumbnails/${story.slug}-${Date.now()}.${extension}`,

@@ -4,7 +4,7 @@ import { siteConfig } from "@/config/site";
 import { firstParam } from "@/lib/filters";
 import { recordEvent } from "@/services/analytics";
 import { getHomepageFeed } from "@/services/stories";
-import { getLocationBySlug, listCategories, listLocations } from "@/services/taxonomy";
+import { getCachedTaxonomy } from "@/lib/cached";
 import { FilterBar } from "@/components/filters/FilterBar";
 import { StoryCard } from "@/components/cards/StoryCard";
 
@@ -34,10 +34,15 @@ export async function generateMetadata({
   if (filters.newsType === "trending" && filters.location === "global") {
     return {};
   }
-  const [category, location] = await Promise.all([
-    filters.newsType === "trending" ? null : listCategories().then((all) => all.find((c) => c.slug === filters.newsType) ?? null),
-    filters.location === "global" ? null : getLocationBySlug(filters.location),
-  ]);
+  const { categories, locations } = await getCachedTaxonomy();
+  const category =
+    filters.newsType === "trending"
+      ? null
+      : categories.find((c) => c.slug === filters.newsType) ?? null;
+  const location =
+    filters.location === "global"
+      ? null
+      : locations.find((l) => l.slug === filters.location) ?? null;
   const parts = [
     category ? `${category.name} news` : "Trending news",
     location ? `in ${location.name}` : null,
@@ -47,9 +52,8 @@ export async function generateMetadata({
 
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const filters = await resolveFilters(searchParams);
-  const [categories, locations, feed] = await Promise.all([
-    listCategories(),
-    listLocations(),
+  const [{ categories, locations }, feed] = await Promise.all([
+    getCachedTaxonomy(),
     getHomepageFeed(filters),
   ]);
 
@@ -78,7 +82,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     <>
       <FilterBar
         categories={categories}
-        locations={locations.filter((location) => location.type !== "GLOBAL")}
+        locations={locations.filter((location) => location.type === "COUNTRY")}
         currentType={newsType}
         currentLocation={filters.location}
       />

@@ -41,34 +41,33 @@ async function seedTaxonomy() {
     create: { slug: "global", name: "Global", type: LocationType.GLOBAL },
   });
 
-  // One demonstration chain (country → region → local) to exercise the tree.
-  const us = await prisma.location.upsert({
-    where: { slug: "united-states" },
-    update: {},
-    create: {
-      slug: "united-states",
-      name: "United States",
-      type: LocationType.COUNTRY,
-      countryCode: "US",
-      parentId: global.id,
-    },
-  });
-  const california = await prisma.location.upsert({
-    where: { slug: "california" },
-    update: {},
-    create: { slug: "california", name: "California", type: LocationType.REGION, countryCode: "US", parentId: us.id },
-  });
-  await prisma.location.upsert({
-    where: { slug: "san-francisco" },
-    update: {},
-    create: {
-      slug: "san-francisco",
-      name: "San Francisco",
-      type: LocationType.LOCAL,
-      countryCode: "US",
-      parentId: california.id,
-    },
-  });
+  // Countries around the world. The tree supports REGION/LOCAL levels too,
+  // but V1 surfaces Global + countries only (see LocationSelect).
+  const countries: Array<[slug: string, name: string, code: string]> = [
+    ["india", "India", "IN"],
+    ["united-states", "United States", "US"],
+    ["united-kingdom", "United Kingdom", "GB"],
+    ["china", "China", "CN"],
+    ["japan", "Japan", "JP"],
+    ["germany", "Germany", "DE"],
+    ["france", "France", "FR"],
+    ["brazil", "Brazil", "BR"],
+    ["australia", "Australia", "AU"],
+    ["canada", "Canada", "CA"],
+    ["russia", "Russia", "RU"],
+    ["south-korea", "South Korea", "KR"],
+    ["south-africa", "South Africa", "ZA"],
+    ["nigeria", "Nigeria", "NG"],
+    ["mexico", "Mexico", "MX"],
+    ["united-arab-emirates", "United Arab Emirates", "AE"],
+  ];
+  for (const [slug, name, countryCode] of countries) {
+    await prisma.location.upsert({
+      where: { slug },
+      update: { parentId: global.id },
+      create: { slug, name, type: LocationType.COUNTRY, countryCode, parentId: global.id },
+    });
+  }
 
   return { global };
 }
