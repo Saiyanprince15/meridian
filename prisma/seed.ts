@@ -2,7 +2,7 @@
  * Meridian seed data.
  *
  * Seeds the taxonomy (categories + location tree) and two SAMPLE stories.
- * Sample content is fictional and every source URL points at example.com —
+ * Optional sample content (SEED_SAMPLE_STORIES=true) is fictional and every source URL points at example.com —
  * we never fabricate real reporting, even in fixtures. The samples exist so
  * Phases 3–4 can build the homepage and story page against realistic shapes.
  *
@@ -274,7 +274,14 @@ async function seedSampleStories(globalLocationId: string) {
 
 async function main() {
   const { global } = await seedTaxonomy();
-  await seedSampleStories(global.id);
+  // Fictional demo content is opt-in only — real content comes from feed
+  // ingestion (`npm run ingest`). Enable for local UI development with:
+  //   SEED_SAMPLE_STORIES=true npm run db:seed
+  if (process.env.SEED_SAMPLE_STORIES === "true") {
+    await seedSampleStories(global.id);
+  } else {
+    console.log("Skipped fictional sample stories (set SEED_SAMPLE_STORIES=true to include).");
+  }
   console.log("Seed complete: categories, locations, and 2 sample stories.");
 }
 
