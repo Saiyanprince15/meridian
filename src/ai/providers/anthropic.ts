@@ -31,6 +31,7 @@ export const anthropicProvider: AiProvider = {
         "x-api-key": env.ANTHROPIC_API_KEY,
         "anthropic-version": "2023-06-01",
       },
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({
         model,
         max_tokens: 1024,

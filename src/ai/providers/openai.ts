@@ -45,6 +45,7 @@ export const openaiProvider: AiProvider = {
         "content-type": "application/json",
         authorization: `Bearer ${requireKey()}`,
       },
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({
         model,
         messages: [
@@ -77,6 +78,7 @@ export const openaiProvider: AiProvider = {
         "content-type": "application/json",
         authorization: `Bearer ${requireKey()}`,
       },
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({ model, prompt, size: "1536x1024" }),
     });
     if (!response.ok) {

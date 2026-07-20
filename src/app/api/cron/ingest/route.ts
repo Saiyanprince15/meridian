@@ -28,7 +28,8 @@ export async function GET(request: NextRequest) {
   }
 
   await syncFeedsFromConfig(feedDefinitions);
-  const results = await ingestAllFeeds();
+  // Stay under the function's 60s ceiling with headroom for the response.
+  const results = await ingestAllFeeds({ budgetMs: 45_000 });
   const created = results.reduce((total, result) => total + result.created, 0);
 
   return NextResponse.json({ created, feeds: results });

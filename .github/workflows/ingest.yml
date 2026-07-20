@@ -1,0 +1,23 @@
+# Frequent feed ingestion via GitHub Actions — free workaround for Vercel
+# Hobby's once-daily cron limit. Requires two repo settings:
+#   Settings → Secrets and variables → Actions:
+#     - Secret   CRON_SECRET : same value as the Vercel env var
+#     - Variable SITE_URL    : e.g. https://meridian-xyz.vercel.app
+name: Ingest news feeds
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger ingestion endpoint
+        run: |
+          if [ -z "${{ secrets.CRON_SECRET }}" ] || [ -z "${{ vars.SITE_URL }}" ]; then
+            echo "Set the CRON_SECRET secret and SITE_URL variable in repo settings."; exit 1
+          fi
+          curl -fsS --max-time 90 \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ vars.SITE_URL }}/api/cron/ingest" | head -c 2000

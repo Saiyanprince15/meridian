@@ -31,7 +31,8 @@ export const geminiProvider: AiProvider = {
           "content-type": "application/json",
           "x-goog-api-key": env.GOOGLE_GENERATIVE_AI_API_KEY,
         },
-        body: JSON.stringify({
+        signal: AbortSignal.timeout(30_000),
+      body: JSON.stringify({
           system_instruction: { parts: [{ text: SUMMARIZER_SYSTEM_PROMPT }] },
           contents: [{ parts: [{ text: buildSummarizeUserPrompt(input) }] }],
         }),
