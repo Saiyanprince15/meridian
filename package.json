@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "db:fts": "tsx scripts/apply-fts.ts",
     "postinstall": "prisma generate",
-    "ingest": "tsx scripts/ingest.ts"
+    "ingest": "tsx scripts/ingest.ts",
+    "backfill:images": "tsx scripts/backfill-images.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
