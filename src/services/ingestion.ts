@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { slugify } from "@/lib/slug";
 import { getAiProvider, UnsupportedThumbnailError, type SourceMaterial, type ThumbnailResult } from "@/ai";
 import { openaiProvider } from "@/ai/providers/openai";
+import { geminiProvider } from "@/ai/providers/gemini";
 import { env } from "@/lib/env";
 import { getStorageProvider } from "@/storage";
 
@@ -221,11 +222,13 @@ export async function ensureThumbnail(storyId: string): Promise<void> {
     try {
       result = await getAiProvider().generateThumbnail(input);
     } catch (error) {
-      // Text-only providers (Anthropic/Gemini) can't draw. If an OpenAI key
-      // is configured, borrow its image model just for thumbnails; otherwise
-      // fall through to the local placeholder art.
+      // Anthropic can't draw. Borrow an image-capable provider whose key is
+      // configured (OpenAI first, then Gemini); otherwise fall through to the
+      // local placeholder art.
       if (error instanceof UnsupportedThumbnailError && env.OPENAI_API_KEY) {
         result = await openaiProvider.generateThumbnail(input);
+      } else if (error instanceof UnsupportedThumbnailError && env.GOOGLE_GENERATIVE_AI_API_KEY) {
+        result = await geminiProvider.generateThumbnail(input);
       } else {
         throw error;
       }
